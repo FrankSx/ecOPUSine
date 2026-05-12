@@ -1,0 +1,42 @@
+{
+  "project": "ecOPUSine::APCO25_WAVEFORM",
+  "archive_version": "COMPLETE",
+  "release_date": "2026-05-12",
+  "versions": {
+    "v1.0": {
+      "status": "concept",
+      "innovation": "Opus-in-WebM data transport",
+      "survives_youtube": false,
+      "files": [
+        "v1.0_opus_concept/ecOPUSine_hero_script_test.webm"
+      ]
+    },
+    "v4.0": {
+      "status": "working",
+      "innovation": "Vorbis q10 C4FM verification",
+      "survives_youtube": false,
+      "files": [
+        "v4.0_vorbis_webm/ecOPUSine_c4fm_v4_FINAL.webm"
+      ]
+    },
+    "v5.0": {
+      "status": "learning",
+      "innovation": "First YouTube empirical test",
+      "survives_youtube": "partial (76.7%)",
+      "files": [
+        "v5.0_youtube_attempt/ecOPUSine_c4fm_v5_YOUTUBE.mp4",
+        "v5.0_youtube_attempt/ecOPUSine_c4fm_v5.webm"
+      ]
+    },
+    "v6.0": {
+      "status": "production",
+      "innovation": "YouTube round-trip verified",
+      "survives_youtube": "full (100% payload)",
+      "files": [
+        "v6.0_youtube_survivor/ecOPUSine_c4fm_v6_UPLOAD.mp4",
+        "v6.0_youtube_survivor/ecOPUSine_c4fm_v6_YOUTUBE_ROUNDTRIP.mp4",
+        "v6.0_youtube_survivor/ecOPUSine_c4fm_v6.webm"
+      ]
+    }
+  }
+}

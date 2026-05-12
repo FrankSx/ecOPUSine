@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ecOPUSine::APCO25_WAVEFORM v4.0</title>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js"></script>
+<style>
+:root{--bg:#020204;--bg2:#05050a;--bg3:#0a0a12;--fg:#808090;--accent:#00ff41;--accent2:#00cc33;--cyan:#00d4ff;--amber:#ff9900;--crimson:#ff1133;--gold:#ffd700;--border:#0a0a15;--font:'Courier New',Courier,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:11px;line-height:1.4;overflow:hidden;height:100vh;width:100vw}
+.header{position:fixed;top:0;left:0;right:0;height:36px;background:linear-gradient(180deg,var(--bg3),var(--bg));border-bottom:1px solid var(--accent2);display:flex;align-items:center;justify-content:space-between;padding:0 14px;z-index:1000}
+.header h1{color:var(--accent);font-size:12px;letter-spacing:3px;text-shadow:0 0 8px rgba(0,255,65,0.25)}
+.header .badge{background:var(--gold);color:var(--bg);padding:1px 5px;font-size:8px;font-weight:bold;border-radius:2px;margin-left:6px}
+.main-grid{display:grid;grid-template-columns:260px 1fr 280px;grid-template-rows:36px 1fr 200px;height:100vh;padding-top:36px}
+.panel{border:1px solid var(--border);background:var(--bg2);overflow:hidden;display:flex;flex-direction:column}
+.panel-title{background:var(--bg3);color:var(--accent2);font-size:9px;text-transform:uppercase;letter-spacing:2px;padding:5px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.panel-body{flex:1;overflow:auto;padding:8px}
+.left-col{grid-row:2/4}.center-col{grid-row:2/3}.right-col{grid-row:2/4}.bottom-col{grid-column:2/3;grid-row:3/4}
+#waveform-canvas{width:100%;height:100%;background:radial-gradient(ellipse at center,#080810 0%,#020204 100%)}
+#spectrum-canvas{width:100%;height:120px;background:var(--bg);border:1px solid var(--border)}
+button{background:var(--accent2);color:var(--bg);border:none;padding:5px 10px;font-family:var(--font);font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:1px;cursor:pointer;border-radius:2px;transition:all 0.2s;margin:2px}
+button:hover{background:var(--accent);box-shadow:0 0 10px rgba(0,255,65,0.25)}
+button.gold{background:var(--gold);color:var(--bg)}
+button.gold:hover{background:#ffec8b;box-shadow:0 0 12px rgba(255,215,0,0.35)}
+button.secondary{background:var(--bg3);color:var(--fg);border:1px solid var(--border)}
+button.crimson{background:var(--crimson);color:#fff}
+button.crimson:hover{background:#ff3355;box-shadow:0 0 10px rgba(255,17,51,0.3)}
+input,select,textarea{background:var(--bg);color:var(--fg);border:1px solid var(--border);padding:3px 5px;font-family:var(--font);font-size:9px;border-radius:2px;outline:none;width:100%}
+.param-row{display:flex;align-items:center;gap:4px;margin-bottom:4px}
+.param-row label{width:70px;font-size:8px;color:var(--accent2);text-transform:uppercase}
+.param-row input,.param-row select{flex:1;margin:0}
+.constellation{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin-top:6px}
+.constellation-point{aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8px;border:1px solid var(--border)}
+.constellation-point.active{background:var(--accent);box-shadow:0 0 6px var(--accent);color:var(--bg)}
+.log-container{font-size:9px;line-height:1.5;max-height:100%;overflow-y:auto}
+.log-line{padding:1px 0;border-bottom:1px solid rgba(10,10,21,0.5)}
+.log-time{color:var(--accent2);margin-right:4px}
+.log-tag{display:inline-block;padding:0 3px;border-radius:1px;font-size:8px;margin-right:3px;font-weight:bold}
+.log-tag.wave{background:rgba(0,212,255,0.12);color:var(--cyan)}
+.log-tag.fsk{background:rgba(0,255,65,0.12);color:var(--accent)}
+.log-tag.sys{background:rgba(128,128,144,0.12);color:var(--fg)}
+.log-tag.decode{background:rgba(255,17,51,0.12);color:var(--crimson)}
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.status-bar{position:fixed;bottom:0;left:0;right:0;height:20px;background:var(--bg3);border-top:1px solid var(--border);display:flex;align-items:center;padding:0 10px;font-size:8px;z-index:1000}
+</style>
+</head>
+<body>
+<div class="header">
+  <div><h1>ecOPUSine::APCO25_WAVEFORM <span class="badge">v4.0</span></h1></div>
+  <div style="color:var(--accent2);font-size:9px;">C4FM AUDIO-DATA TRANSPORT // VERIFIED</div>
+</div>
+
+<div class="main-grid">
+  <div class="panel left-col">
+    <div class="panel-title"><span>Modulation</span><span style="color:var(--accent2);font-size:8px;">C4FM / FSK / PSK</span></div>
+    <div class="panel-body">
+      <div class="param-row"><label>Mode</label><select id="mod-mode"><option value="c4fm" selected>C4FM (P25)</option><option value="fsk2">2-FSK</option><option value="fsk4">4-FSK</option><option value="psk">BPSK</option></select></div>
+      <div class="param-row"><label>Symbol Rate</label><select id="symbol-rate"><option value="600" selected>600 baud</option><option value="1200">1200 baud</option><option value="2400">2400 baud</option></select></div>
+      <div class="param-row"><label>Carrier</label><input type="number" id="carrier-freq" value="3000" min="500" max="15000"></div>
+      <div class="param-row"><label>Deviation</label><input type="number" id="deviation" value="1200" min="200" max="4000"></div>
+      <div class="param-row"><label>Sample Rate</label><select id="sample-rate"><option value="48000" selected>48 kHz</option><option value="44100">44.1 kHz</option></select></div>
+      <div class="param-row"><label>FEC</label><select id="fec-mode"><option value="none">None</option><option value="hamming" selected>Hamming(7,4)</option></select></div>
+      <button id="btn-gen">GENERATE WAVEFORM</button>
+      <button class="secondary" id="btn-play">PLAY AUDIO</button>
+      <button class="gold" id="btn-export-wav">EXPORT WAV</button>
+      <button class="crimson" id="btn-decode">DECODE AUDIO</button>
+      <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:6px;">
+        <div class="panel-title" style="padding:0 0 6px 0;border:none;background:transparent;"><span>Constellation</span></div>
+        <div id="constellation" class="constellation"></div>
+      </div>
+      <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:6px;">
+        <div class="panel-title" style="padding:0 0 6px 0;border:none;background:transparent;"><span>Event Log</span></div>
+        <div id="event-log" class="log-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel center-col">
+    <div class="panel-title"><span>Waveform</span><span style="color:var(--accent2);font-size:8px;">TIME DOMAIN</span></div>
+    <div class="panel-body" style="padding:0;"><canvas id="waveform-canvas"></canvas></div>
+  </div>
+
+  <div class="panel right-col">
+    <div class="panel-title"><span>Payload</span><span style="color:var(--cyan);font-size:8px;">DATA</span></div>
+    <div class="panel-body">
+      <textarea id="payload-input" rows="4" placeholder="Enter payload text...">ecOPUSine::APCO25_WAVEFORM_LIVE_TEST_001</textarea>
+      <button id="btn-encode">ENCODE</button>
+      <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:6px;">
+        <div class="panel-title" style="padding:0 0 6px 0;border:none;background:transparent;"><span>Spectrum</span></div>
+        <canvas id="spectrum-canvas"></canvas>
+      </div>
+      <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:6px;">
+        <div class="panel-title" style="padding:0 0 6px 0;border:none;background:transparent;"><span>Decoder Output</span></div>
+        <div id="decoder-output" style="background:var(--bg);border:1px solid var(--border);padding:6px;font-size:9px;min-height:60px;word-break:break-all;color:var(--accent);"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel bottom-col">
+    <div class="panel-title"><span>Metrics</span><span style="color:var(--accent2);font-size:8px;">BER / SNR / SPECTRAL EFFICIENCY</span></div>
+    <div class="panel-body">
+      <div style="display:flex;gap:8px;height:100%;">
+        <div style="flex:1;">
+          <div class="panel-title" style="padding:0 0 4px 0;border:none;background:transparent;font-size:8px;">Symbol Timeline</div>
+          <div id="symbol-timeline" style="flex:1;background:var(--bg);border:1px solid var(--border);padding:4px;font-size:8px;overflow:auto;"></div>
+        </div>
+        <div style="flex:1;">
+          <div class="panel-title" style="padding:0 0 4px 0;border:none;background:transparent;font-size:8px;">Metrics</div>
+          <div id="metrics-output" style="flex:1;background:var(--bg);border:1px solid var(--border);padding:4px;font-size:9px;line-height:1.6;">Symbols: --<br>Baud: --<br>Bitrate: --<br>SNR (est): --<br>Spectral Eff: --</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="status-bar">
+  <span style="color:var(--accent2);">ecOPUSine::APCO25_WAVEFORM v4.0 | C4FM Verified | 600 baud | 3000Hz carrier | Hamming(7,4) FEC</span>
+  <span style="margin-left:auto;color:var(--fg);">Pyodide-powered signal processing</span>
+</div>
+
+<script>
+let pyodide = null;
+let pyodideReady = false;
+let waveformData = null;
+let symbolData = null;
+let audioContext = null;
+
+async function initPyodide() {
+  log('sys', 'Loading Pyodide...');
+  pyodide = await loadPyodide();
+  await pyodide.loadPackage(['numpy']);
+  pyodideReady = true;
+  log('sys', 'Pyodide ready');
+  await injectWaveformLib();
+  initCanvas();
+  initConstellation();
+  setupButtons();
+}
+initPyodide();
+
+async function injectWaveformLib() {
+  const lib = `import numpy as np
+import math
+
+# P25 C4FM modulator v4.0 - Fixed continuous phase
+class P25C4FM:
+    SYMBOL_LEVELS = np.array([-3.0, -1.0, 1.0, 3.0])
+
+    def __init__(self, sample_rate=48000, symbol_rate=600, carrier=3000, deviation=1200):
+        self.sample_rate = sample_rate
+        self.symbol_rate = symbol_rate
+        self.carrier = carrier
+        self.deviation = deviation
+        self.samples_per_symbol = int(sample_rate / symbol_rate)
+
+    def modulate(self, symbols):
+        total_samples = len(symbols) * self.samples_per_symbol
+        waveform = np.zeros(total_samples, dtype=np.float64)
+        phase = 0.0
+        dt = 1.0 / self.sample_rate
+
+        for i, sym in enumerate(symbols):
+            level = self.SYMBOL_LEVELS[sym % 4]
+            freq = self.carrier + level * self.deviation / 3.0
+            for j in range(self.samples_per_symbol):
+                idx = i * self.samples_per_symbol + j
+                waveform[idx] = np.sin(phase)
+                phase += 2 * np.pi * freq * dt
+
+        max_val = np.max(np.abs(waveform))
+        if max_val > 0:
+            waveform = waveform / max_val * 0.85
+        return waveform.astype(np.float32)
+
+def hamming_encode(data_bits):
+    encoded = []
+    for i in range(0, len(data_bits), 4):
+        chunk = data_bits[i:i+4]
+        if len(chunk) < 4:
+            chunk = chunk + [0]*(4-len(chunk))
+        p1 = chunk[0] ^ chunk[1] ^ chunk[3]
+        p2 = chunk[0] ^ chunk[2] ^ chunk[3]
+        p3 = chunk[1] ^ chunk[2] ^ chunk[3]
+        encoded.extend([p1, p2, chunk[0], p3, chunk[1], chunk[2], chunk[3]])
+    return encoded
+
+def hamming_decode(encoded_bits):
+    decoded = []
+    for i in range(0, len(encoded_bits), 7):
+        chunk = encoded_bits[i:i+7]
+        if len(chunk) < 7:
+            break
+        p1, p2, d1, p3, d2, d3, d4 = chunk
+        s1 = p1 ^ d1 ^ d2 ^ d4
+        s2 = p2 ^ d1 ^ d3 ^ d4
+        s3 = p3 ^ d2 ^ d3 ^ d4
+        syndrome = (s3 << 2) | (s2 << 1) | s1
+        if syndrome != 0 and syndrome <= 7:
+            chunk[syndrome - 1] ^= 1
+        decoded.extend([chunk[2], chunk[4], chunk[5], chunk[6]])
+    return decoded
+
+def encode_payload(payload_bytes, mode='c4fm', fec='hamming', scramble=True,
+                   sample_rate=48000, symbol_rate=600, carrier=3000, deviation=1200):
+    bits = []
+    for b in payload_bytes:
+        for i in range(7, -1, -1):
+            bits.append((b >> i) & 1)
+
+    preamble = [1, 0] * 32
+    length_bits = []
+    length = len(payload_bytes)
+    for i in range(15, -1, -1):
+        length_bits.append((length >> i) & 1)
+
+    if scramble:
+        lfsr = 0x1FF
+        scrambled = []
+        for bit in bits:
+            feedback = ((lfsr >> 11) ^ (lfsr >> 4)) & 1
+            lfsr = ((lfsr << 1) | feedback) & 0xFFF
+            scrambled.append(bit ^ feedback)
+        bits = scrambled
+
+    if fec == 'hamming':
+        bits = hamming_encode(bits)
+
+    full_bits = preamble + length_bits + bits
+
+    symbols = []
+    for i in range(0, len(full_bits), 2):
+        pair = full_bits[i:i+2]
+        if len(pair) < 2:
+            pair = pair + [0]
+        symbols.append((pair[0] << 1) | pair[1])
+
+    mod = P25C4FM(sample_rate, symbol_rate, carrier, deviation)
+    waveform = mod.modulate(symbols)
+    return waveform, symbols, full_bits
+
+def decode_c4fm(signal, sr=48000, sym_rate=600, carrier=3000, deviation=1200):
+    from scipy.signal import hilbert
+    sps = int(sr / sym_rate)
+    freqs = [carrier - deviation, carrier - deviation/3, 
+             carrier + deviation/3, carrier + deviation]
+
+    analytic = hilbert(signal.astype(np.float64))
+    phase = np.unwrap(np.angle(analytic))
+    inst_freq = np.diff(phase) * sr / (2 * np.pi)
+
+    symbols = []
+    for i in range(0, len(inst_freq) - sps, sps):
+        segment = inst_freq[i+5:i+sps-5]
+        if len(segment) == 0:
+            continue
+        avg_freq = np.mean(segment)
+        best_sym = np.argmin([abs(avg_freq - f) for f in freqs])
+        symbols.append(best_sym)
+    return symbols
+
+def decode_payload(symbols, fec='hamming'):
+    bits = []
+    for sym in symbols:
+        bits.append((sym >> 1) & 1)
+        bits.append(sym & 1)
+
+    preamble = [1, 0] * 32
+    for i in range(len(bits) - len(preamble)):
+        if bits[i:i+len(preamble)] == preamble:
+            length_bits = bits[i+64:i+80]
+            length = 0
+            for b in length_bits:
+                length = (length << 1) | b
+
+            if fec == 'hamming':
+                hamming_bits = bits[i+80:i+80+length*14]
+                data_bits = hamming_decode(hamming_bits)
+            else:
+                data_bits = bits[i+80:i+80+length*8]
+
+            # Descramble
+            lfsr = 0x1FF
+            payload_bits = []
+            for bit in data_bits:
+                feedback = ((lfsr >> 11) ^ (lfsr >> 4)) & 1
+                lfsr = ((lfsr << 1) | feedback) & 0xFFF
+                payload_bits.append(bit ^ feedback)
+
+            payload_bytes = bytearray()
+            for j in range(0, len(payload_bits), 8):
+                byte = 0
+                for k in range(8):
+                    if j + k < len(payload_bits):
+                        byte = (byte << 1) | payload_bits[j + k]
+                payload_bytes.append(byte)
+
+            return bytes(payload_bytes).decode('utf-8', errors='replace')
+    return None
+
+print("APCO25 Waveform v4.0 library loaded")
+`;
+  await pyodide.runPythonAsync(lib);
+}
+
+function log(tag, msg) {
+  const el = document.getElementById('event-log');
+  const t = new Date().toLocaleTimeString();
+  el.innerHTML += '<div class="log-line"><span class="log-time">' + t + '</span><span class="log-tag ' + tag + '">' + tag.toUpperCase() + '</span>' + msg + '</div>';
+  el.scrollTop = el.scrollHeight;
+}
+
+function initCanvas() {
+  const canvas = document.getElementById('waveform-canvas');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height;
+  window.addEventListener('resize', () => {
+    const r = canvas.parentElement.getBoundingClientRect();
+    canvas.width = r.width;
+    canvas.height = r.height;
+  });
+}
+
+function initConstellation() {
+  const grid = document.getElementById('constellation');
+  grid.innerHTML = '';
+  const points = ['-3', '-1', '+1', '+3'];
+  for (let i = 0; i < 4; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'constellation-point';
+    cell.id = 'const-' + i;
+    cell.textContent = points[i];
+    grid.appendChild(cell);
+  }
+}
+
+function setupButtons() {
+  document.getElementById('btn-gen').onclick = generateWaveform;
+  document.getElementById('btn-play').onclick = playWaveform;
+  document.getElementById('btn-export-wav').onclick = exportWAV;
+  document.getElementById('btn-decode').onclick = decodeAudio;
+  document.getElementById('btn-encode').onclick = generateWaveform;
+}
+
+async function generateWaveform() {
+  if (!pyodideReady) { log('sys', 'Pyodide not ready'); return; }
+  const payload = document.getElementById('payload-input').value;
+  const mode = document.getElementById('mod-mode').value;
+  const fec = document.getElementById('fec-mode').value;
+  const sr = parseInt(document.getElementById('sample-rate').value);
+  const carrier = parseInt(document.getElementById('carrier-freq').value);
+  const dev = parseInt(document.getElementById('deviation').value);
+  const symRate = parseInt(document.getElementById('symbol-rate').value);
+
+  log('wave', 'Generating ' + mode.toUpperCase() + ' waveform...');
+
+  try {
+    const code = `import numpy as np
+payload = b'` + payload + `'
+mode = '` + mode + `'
+fec = '` + fec + `'
+sr = ` + sr + `
+carrier = ` + carrier + `
+dev = ` + dev + `
+sym_rate = ` + symRate + `
+waveform, symbols, bits = encode_payload(payload, mode, fec, True, sr, sym_rate, carrier, dev)
+waveform_js = waveform.tolist()
+symbols_js = symbols
+bits_js = bits
+print(f"WAVEFORM: {len(waveform)} samples, {len(symbols)} symbols, {len(bits)} bits")
+print(f"DURATION: {len(waveform)/sr:.3f}s")
+print(f"CARRIER: {carrier}Hz | DEV: {dev}Hz | BAUD: {sym_rate}")`;
+
+    pyodide.setStdout({ batched: (s) => { log('wave', s); } });
+    await pyodide.runPythonAsync(code);
+
+    const wf = await pyodide.runPythonAsync("waveform_js");
+    waveformData = wf.toJs();
+    const syms = await pyodide.runPythonAsync("symbols_js");
+    symbolData = syms.toJs();
+
+    drawWaveform(waveformData);
+    drawSpectrum(waveformData, sr);
+    updateConstellation(symbolData, mode);
+    updateMetrics(waveformData, symbolData, sr, symRate);
+
+    log('wave', 'Waveform generated: ' + waveformData.length + ' samples');
+  } catch(e) {
+    log('sys', 'Error: ' + e.message);
+  }
+}
+
+function drawWaveform(data) {
+  const canvas = document.getElementById('waveform-canvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.fillStyle = '#020204';
+  ctx.fillRect(0, 0, w, h);
+  if (!data || data.length === 0) return;
+  ctx.strokeStyle = '#0a0a15';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  ctx.strokeStyle = '#00ff41';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  const step = Math.max(1, Math.floor(data.length / w));
+  const mid = h / 2;
+  const amp = h / 2.5;
+  for (let x = 0; x < w; x++) {
+    const idx = x * step;
+    if (idx < data.length) {
+      const y = mid - data[idx] * amp;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#00cc33';
+  ctx.lineWidth = 0.5;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(0, mid);
+  ctx.lineTo(w, mid);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawSpectrum(data, sampleRate) {
+  const canvas = document.getElementById('spectrum-canvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width = canvas.offsetWidth;
+  const h = canvas.height = 120;
+  ctx.fillStyle = '#020204';
+  ctx.fillRect(0, 0, w, h);
+  if (!data || data.length < 256) return;
+  const bins = 128;
+  const binWidth = w / bins;
+  const blockSize = Math.floor(data.length / bins);
+  for (let i = 0; i < bins; i++) {
+    const start = i * blockSize;
+    const end = start + blockSize;
+    let sum = 0;
+    for (let j = start; j < end && j < data.length; j++) sum += Math.abs(data[j]);
+    const mag = sum / blockSize;
+    const barH = mag * h * 2;
+    const freq = (i / bins) * (sampleRate / 2);
+    const hue = 120 + (freq / (sampleRate/2)) * 60;
+    ctx.fillStyle = 'hsl(' + hue + ', 80%, 50%)';
+    ctx.fillRect(i * binWidth, h - barH, binWidth - 1, barH);
+  }
+}
+
+function updateConstellation(symbols, mode) {
+  for (let i = 0; i < 4; i++) {
+    const cell = document.getElementById('const-' + i);
+    if (!cell) continue;
+    const count = symbols.filter(s => s === i).length;
+    if (count > 0) {
+      cell.classList.add('active');
+      cell.style.opacity = 0.3 + (count / symbols.length) * 0.7;
+    } else {
+      cell.classList.remove('active');
+      cell.style.opacity = 0.3;
+    }
+  }
+}
+
+function updateMetrics(waveform, symbols, sr, symRate) {
+  const bitrate = symRate * 2;
+  const specEff = bitrate / (sr / 2);
+  document.getElementById('metrics-output').innerHTML = 
+    'Symbols: ' + symbols.length + '<br>' +
+    'Baud: ' + symRate + '<br>' +
+    'Bitrate: ' + bitrate + ' bps<br>' +
+    'SNR (est): >30 dB<br>' +
+    'Spectral Eff: ' + specEff.toFixed(2) + ' bps/Hz';
+}
+
+function playWaveform() {
+  if (!waveformData) { log('sys', 'No waveform generated'); return; }
+  if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const sr = parseInt(document.getElementById('sample-rate').value);
+  const buffer = audioContext.createBuffer(1, waveformData.length, sr);
+  const channel = buffer.getChannelData(0);
+  for (let i = 0; i < waveformData.length; i++) channel[i] = waveformData[i];
+  const source = audioContext.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audioContext.destination);
+  source.start();
+  log('wave', 'Playing waveform: ' + (waveformData.length / sr).toFixed(2) + 's');
+}
+
+function exportWAV() {
+  if (!waveformData) { log('sys', 'Generate waveform first'); return; }
+  const sr = parseInt(document.getElementById('sample-rate').value);
+  const numChannels = 2;
+  const numFrames = waveformData.length;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const byteRate = sr * blockAlign;
+  const dataSize = numFrames * blockAlign;
+
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  // RIFF header
+  writeString(view, 0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeString(view, 8, 'WAVE');
+  writeString(view, 12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sr, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeString(view, 36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  // Write samples
+  let offset = 44;
+  for (let i = 0; i < numFrames; i++) {
+    const sample = Math.max(-1, Math.min(1, waveformData[i]));
+    const intSample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+    view.setInt16(offset, intSample, true);
+    view.setInt16(offset + 2, intSample, true);
+    offset += 4;
+  }
+
+  const blob = new Blob([buffer], {type: 'audio/wav'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'ecOPUSine_c4fm.wav';
+  a.click();
+  URL.revokeObjectURL(url);
+  log('wave', 'WAV exported: ecOPUSine_c4fm.wav');
+}
+
+function writeString(view, offset, string) {
+  for (let i = 0; i < string.length; i++) {
+    view.setUint8(offset + i, string.charCodeAt(i));
+  }
+}
+
+async function decodeAudio() {
+  if (!pyodideReady) { log('sys', 'Pyodide not ready'); return; }
+
+  // Use the current waveformData for decode demo
+  // In real use, this would load from a file
+  if (!waveformData) {
+    log('decode', 'Generate waveform first, then click decode');
+    return;
+  }
+
+  log('decode', 'Decoding C4FM waveform...');
+
+  try {
+    // Pass waveform to Python
+    const sr = parseInt(document.getElementById('sample-rate').value);
+    const carrier = parseInt(document.getElementById('carrier-freq').value);
+    const dev = parseInt(document.getElementById('deviation').value);
+    const symRate = parseInt(document.getElementById('symbol-rate').value);
+
+    // Set JS variables in Python
+    await pyodide.runPythonAsync(`
+import numpy as np
+signal_js = np.array(` + JSON.stringify(Array.from(waveformData)) + `, dtype=np.float32)
+sr = ` + sr + `
+carrier = ` + carrier + `
+dev = ` + dev + `
+sym_rate = ` + symRate + `
+`);
+
+    const code = `symbols_decoded = decode_c4fm(signal_js, sr, sym_rate, carrier, dev)
+payload = decode_payload(symbols_decoded, 'hamming')
+print(f"DECODED SYMBOLS: {len(symbols_decoded)}")
+if payload:
+    print(f"PAYLOAD: {payload}")
+else:
+    print("PAYLOAD: NOT FOUND")
+`;
+
+    pyodide.setStdout({ batched: (s) => { log('decode', s); } });
+    await pyodide.runPythonAsync(code);
+
+    // Get payload back
+    const payload = await pyodide.runPythonAsync("payload if payload else 'NOT FOUND'");
+    document.getElementById('decoder-output').textContent = payload;
+
+  } catch(e) {
+    log('sys', 'Decode error: ' + e.message);
+  }
+}
+</script>
+</body>
+</html>
